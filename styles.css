@@ -511,6 +511,36 @@ svg {
 .msg-action:hover { background: var(--surface-2); color: var(--text); }
 .msg-action svg { width: 13px; height: 13px; }
 .message.user .msg-actions { justify-content: flex-end; }
+.msg-regen-wrap { position: relative; display: inline-flex; }
+.msg-regen-trigger { padding-right: 5px; }
+.msg-regen-trigger .chevron { width: 13px; height: 13px; margin-left: 2px; }
+.msg-regen-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 170px;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #101010;
+  box-shadow: 0 14px 40px rgba(0,0,0,.6);
+  z-index: 30;
+}
+.msg-regen-menu[hidden] { display: none; }
+.msg-regen-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text-soft);
+  padding: 8px 9px;
+  border-radius: 7px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.msg-regen-item:hover { background: var(--surface-2); color: #fff; }
+.msg-regen-item.active { color: #fff; }
 
 .message-edit { display: flex; flex-direction: column; gap: 9px; width: 100%; }
 .message-col.editing { width: min(100%, 640px); align-items: stretch; }

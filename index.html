@@ -10,7 +10,7 @@
   <link rel="icon" href="favicon.ico?v=2" sizes="any">
   <link rel="icon" href="favicon-32.png?v=2" type="image/png" sizes="32x32">
   <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 
 <body>
@@ -195,9 +195,11 @@
 
       <div class="settings-actions">
         <button class="ghost-btn" id="privacyBtn" type="button">Privacy policy</button>
+        <button class="ghost-btn" id="importBtn" type="button">Import chats</button>
         <button class="ghost-btn" id="exportBtn" type="button">Export chats</button>
         <button class="ghost-btn danger" id="clearBtn" type="button">Clear all chats</button>
       </div>
+      <input id="importInput" type="file" accept=".json,application/json" hidden>
 
       <p class="discord-note">
         AramGPT-Discord: <a href="discord.html">visit the website</a>
@@ -254,7 +256,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=7"></script>
 </body>
 
 </html>

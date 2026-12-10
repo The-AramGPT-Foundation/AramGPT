@@ -75,6 +75,8 @@
     settingEnter: $('settingEnter'),
     settingStream: $('settingStream'),
     privacyBtn: $('privacyBtn'),
+    importBtn: $('importBtn'),
+    importInput: $('importInput'),
     exportBtn: $('exportBtn'),
     clearBtn: $('clearBtn'),
     privacyOverlay: $('privacyOverlay'),
@@ -185,8 +187,17 @@
     work = escapeHtml(work);
 
     work = work.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
-      const safe = /^(https?:\/\/|mailto:|\/|#)/i.test(url) ? url : '#';
-      return '<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+      const decoded = url
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>');
+      const ok = /^(https?:\/\/|mailto:|\/|#)/i.test(decoded) && !/["'<>`\s]/.test(decoded);
+      const href = ok ? escapeHtml(decoded) : '#';
+      const external = /^https?:\/\//i.test(decoded);
+      const attrs = external ? ' target="_blank" rel="noopener noreferrer"' : '';
+      return '<a href="' + href + '"' + attrs + '>' + label + '</a>';
     });
     work = work.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     work = work.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
@@ -434,6 +445,114 @@
 
   // ---------- messages ----------
 
+  function closeRegenMenus(except) {
+    document.querySelectorAll('.msg-regen-menu').forEach((menu) => {
+      if (except && menu === except) return;
+      menu.hidden = true;
+      const btn = menu.parentElement && menu.parentElement.querySelector('.msg-regen-trigger');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    });
+  }
+
+  function toggleRegenMenu(menu, btn) {
+    const willOpen = menu.hidden;
+    closeRegenMenus(menu);
+    if (!willOpen) {
+      menu.hidden = true;
+      btn.setAttribute('aria-expanded', 'false');
+      return;
+    }
+
+    menu.replaceChildren();
+    for (const [model, label] of Object.entries(MODEL_LABELS)) {
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'msg-regen-item' + (model === selectedModel ? ' active' : '');
+      item.setAttribute('role', 'menuitem');
+      item.textContent = label;
+      item.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        closeRegenMenus();
+        regenerate(model);
+      });
+      menu.appendChild(item);
+    }
+
+    menu.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+  }
+
+  function normalizeImportedChats(payload) {
+    const source = Array.isArray(payload) ? payload : (payload && Array.isArray(payload.chats) ? payload.chats : null);
+    if (!source) return null;
+
+    const out = [];
+    for (const item of source) {
+      if (!item || typeof item !== 'object') continue;
+      const messages = Array.isArray(item.messages)
+        ? item.messages
+          .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim())
+          .map((m) => ({ role: m.role, content: String(m.content).slice(0, 12000) }))
+        : [];
+
+      const titleSource = typeof item.title === 'string' && item.title.trim()
+        ? item.title.trim().slice(0, 80)
+        : ((messages.find((m) => m.role === 'user') || {}).content || 'Imported chat');
+      const chat = {
+        id: typeof item.id === 'string' && item.id ? item.id : newId(),
+        title: makeTitle(titleSource) || 'Imported chat',
+        messages,
+        createdAt: Number.isFinite(Number(item.createdAt)) ? Number(item.createdAt) : Date.now(),
+        updatedAt: Number.isFinite(Number(item.updatedAt)) ? Number(item.updatedAt) : Date.now()
+      };
+      if (typeof item.title === 'string' && item.title.trim()) chat.title = item.title.trim().slice(0, 80);
+      out.push(chat);
+    }
+    return out;
+  }
+
+  function importChatsFromPayload(payload) {
+    const imported = normalizeImportedChats(payload);
+    if (!imported) {
+      toast('Could not read that chat file.');
+      return;
+    }
+    if (!imported.length) {
+      toast('No chats found in that file.');
+      return;
+    }
+
+    const existing = new Set(chats.map((c) => c.id));
+    let added = 0;
+    for (const chat of imported) {
+      if (existing.has(chat.id)) chat.id = newId();
+      existing.add(chat.id);
+      chats.push(chat);
+      added += 1;
+    }
+
+    if (!activeId && chats.length) activeId = chats[chats.length - 1].id;
+    saveChats();
+    writeStore(KEYS.active, activeId || '');
+    updateHeader();
+    renderChatList();
+    renderThread();
+    renderPromo();
+    toast(added + (added === 1 ? ' chat imported' : ' chats imported'));
+  }
+
+  async function importChatsFile(file) {
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const payload = JSON.parse(text);
+      importChatsFromPayload(payload);
+    } catch {
+      toast('Could not import that file.');
+    }
+  }
+
   function buildEmptyState() {
     const empty = document.createElement('div');
     empty.className = 'empty';
@@ -566,18 +685,34 @@
 
     const actions = document.createElement('div');
     actions.className = 'msg-actions';
+    const canRegenerate = message.role === 'assistant' && index === total - 1 && index > 0;
     actions.innerHTML =
       '<button class="msg-action" type="button" data-act="copy">' + ICONS.copy + ' Copy</button>' +
       (message.role === 'user'
         ? '<button class="msg-action" type="button" data-act="edit">' + ICONS.pencil + ' Edit</button>'
-        : (index === total - 1 && index > 0
-          ? '<button class="msg-action" type="button" data-act="retry">' + ICONS.redo + ' Regenerate</button>'
+        : (canRegenerate
+          ? '<button class="msg-action" type="button" data-act="retry">' + ICONS.redo + ' Regenerate</button>' +
+            '<span class="msg-regen-wrap">' +
+              '<button class="msg-action msg-regen-trigger" type="button" data-act="retry-menu" aria-haspopup="menu" aria-expanded="false">' +
+                '<span>Model</span><svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>' +
+              '</button>' +
+              '<div class="msg-regen-menu" role="menu" hidden></div>' +
+            '</span>'
           : ''));
     actions.querySelector('[data-act="copy"]').addEventListener('click', () => copyText(message.content));
     const edit = actions.querySelector('[data-act="edit"]');
     if (edit) edit.addEventListener('click', () => beginEditMessage(index, body));
     const retry = actions.querySelector('[data-act="retry"]');
     if (retry) retry.addEventListener('click', () => regenerate());
+    const retryMenuBtn = actions.querySelector('[data-act="retry-menu"]');
+    const retryMenu = actions.querySelector('.msg-regen-menu');
+    if (retryMenuBtn && retryMenu) {
+      retryMenuBtn.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleRegenMenu(retryMenu, retryMenuBtn);
+      });
+    }
 
     const column = document.createElement('div');
     column.className = 'message-col';
@@ -637,12 +772,12 @@
 
   // ---------- Groq proxy ----------
 
-  async function streamCompletion(messages, signal, onDelta) {
+  async function streamCompletion(messages, signal, onDelta, model = selectedModel) {
     const response = await fetch(API_ENDPOINT, {
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ messages, model: selectedModel })
+      body: JSON.stringify({ messages, model: model || selectedModel })
     });
 
     if (!response.ok) {
@@ -700,7 +835,8 @@
     return full;
   }
 
-  async function runCompletion(chat) {
+  async function runCompletion(chat, options = {}) {
+    const model = options.model || selectedModel;
     generating = true;
     abortController = new AbortController();
     updateSendState();
@@ -720,7 +856,7 @@
         streamText = text;
         assistant.content = text;
         scheduleStreamRender();
-      });
+      }, model);
       streamText = full;
       assistant.content = full || '(No response generated.)';
     } catch (error) {
@@ -767,7 +903,7 @@
     await runCompletion(chat);
   }
 
-  function regenerate() {
+  function regenerate(model = selectedModel) {
     if (generating) return;
     const chat = getActiveChat();
     if (!chat) return;
@@ -775,7 +911,7 @@
     if (!last || last.role !== 'assistant') return;
     chat.messages.pop();
     renderThread();
-    runCompletion(chat);
+    runCompletion(chat, { model });
   }
 
   function stopGeneration() {
@@ -1267,6 +1403,7 @@
     if (!ui.commandMenu.hidden && !ui.commandMenu.contains(event.target) && event.target !== ui.input) {
       hideCommandMenu();
     }
+    if (!event.target.closest('.msg-regen-wrap')) closeRegenMenus();
   });
 
   ui.settingsBtn.addEventListener('click', openSettings);
@@ -1285,6 +1422,12 @@
     saveSettings();
   });
   ui.privacyBtn.addEventListener('click', () => openPrivacy('view'));
+  ui.importBtn.addEventListener('click', () => ui.importInput.click());
+  ui.importInput.addEventListener('change', async () => {
+    const file = ui.importInput.files && ui.importInput.files[0];
+    ui.importInput.value = '';
+    if (file) await importChatsFile(file);
+  });
   ui.exportBtn.addEventListener('click', exportChats);
   ui.clearBtn.addEventListener('click', clearAllChats);
   ui.privacyAccept.addEventListener('click', acceptPrivacy);
@@ -1338,10 +1481,13 @@
       startNewChat();
     }
     if (event.key === 'Escape') {
+      const openRegen = document.querySelector('.msg-regen-menu:not([hidden])');
       if (!ui.promptModal.hidden) {
         closePromptModal(null);
       } else if (!ui.confirmModal.hidden) {
         closeConfirmModal(false);
+      } else if (openRegen) {
+        closeRegenMenus();
       } else if (!ui.privacyOverlay.hidden) {
         if (privacyMode === 'view') closePrivacy();
       } else if (!ui.settingsModal.hidden) {

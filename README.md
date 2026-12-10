@@ -14,7 +14,8 @@ A free, ChatGPT-style web chat for [AramGPT](discord.html), powered by the [Groq
 - First-visit privacy policy gate, plus **/aiprivacypolicy** and a **Privacy policy** button in Settings
 - Chat commands: type **/** for the command list; **/clearmemory** clears only the current chat, **/aiprivacypolicy** opens the policy
 - Empty sends reply with the Discord bot's **"Give me something to answer!"** line, without calling Groq
-- Settings for default model, Enter-to-send, streaming replies, export/clear chats
+- Regenerate the latest reply with the selected model, or pick a different model from the regenerate menu
+- Settings for default model, Enter-to-send, streaming replies, import/export chats, and clear-all
 - No sign-in, no sign-up, no premium tier
 
 ## Run locally
@@ -40,6 +41,7 @@ The gear in the sidebar opens settings saved only in your browser:
 - **Stream replies** — show words as they arrive, or wait for the full answer
 - **AramGPT-Discord text link** — plain link at the bottom to the bot's website (`discord.html`)
 - **Privacy policy** — re-open the first-visit policy
+- **Import chats** — load chats from a previously exported AramGPT JSON file
 - **Export chats** — download all chats as JSON
 - **Clear all chats** — delete every chat saved in this browser
 
